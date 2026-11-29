@@ -6,6 +6,9 @@ from app.models.course import Course
 from app.models.user import User
 from app.models.enrollment import Enrollment
 from app.models.session import Session as DBSession
+from app.models.attendance import Attendance
+from app.models.assessment import Assessment
+from app.models.grade import Grade
 from app.schemas.course import CourseCreate, CourseUpdate, CourseResponse
 
 router = APIRouter(prefix="/courses", tags=["courses"])
@@ -107,7 +110,14 @@ def delete_course(
     if not course:
         raise HTTPException(status_code=404, detail="Course not found")
         
-    # Clean up enrollments and sessions
+    # Clean up enrollments, sessions/attendance, and assessments/grades
+    session_ids = [s.id for s in db.query(DBSession.id).filter(DBSession.course_id == course_id).all()]
+    if session_ids:
+        db.query(Attendance).filter(Attendance.session_id.in_(session_ids)).delete(synchronize_session=False)
+    assessment_ids = [a.id for a in db.query(Assessment.id).filter(Assessment.course_id == course_id).all()]
+    if assessment_ids:
+        db.query(Grade).filter(Grade.assessment_id.in_(assessment_ids)).delete(synchronize_session=False)
+    db.query(Assessment).filter(Assessment.course_id == course_id).delete()
     db.query(Enrollment).filter(Enrollment.course_id == course_id).delete()
     db.query(DBSession).filter(DBSession.course_id == course_id).delete()
     db.delete(course)
