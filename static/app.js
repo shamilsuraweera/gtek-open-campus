@@ -45,6 +45,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         switchView(hash, false);
     });
 
+    // Close mobile sidebar drawer on Escape key or desktop resize
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            closeMobileSidebar();
+        }
+    });
+
+    window.addEventListener('resize', () => {
+        if (window.innerWidth >= 992) {
+            closeMobileSidebar();
+        }
+    });
+
     // Ensure session is authenticated without user friction
     const authenticated = await ensureAuthenticated();
 
@@ -54,6 +67,47 @@ document.addEventListener('DOMContentLoaded', async () => {
         switchView(initialView, false);
     }
 });
+
+// ==================== MOBILE NAVIGATION & UTILITIES ====================
+
+function escapeHtml(value) {
+    if (value === null || value === undefined) return '';
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function openMobileSidebar() {
+    const sidebar = document.getElementById('sidebar');
+    const backdrop = document.getElementById('sidebar-backdrop');
+    const toggleBtn = document.getElementById('sidebar-toggle-btn');
+    if (sidebar) sidebar.classList.add('sidebar-open');
+    if (backdrop) backdrop.classList.add('show');
+    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'true');
+    document.body.classList.add('sidebar-drawer-open');
+}
+
+function closeMobileSidebar() {
+    const sidebar = document.getElementById('sidebar');
+    const backdrop = document.getElementById('sidebar-backdrop');
+    const toggleBtn = document.getElementById('sidebar-toggle-btn');
+    if (sidebar) sidebar.classList.remove('sidebar-open');
+    if (backdrop) backdrop.classList.remove('show');
+    if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('sidebar-drawer-open');
+}
+
+function toggleMobileSidebar() {
+    const sidebar = document.getElementById('sidebar');
+    if (sidebar && sidebar.classList.contains('sidebar-open')) {
+        closeMobileSidebar();
+    } else {
+        openMobileSidebar();
+    }
+}
 
 // ==================== AUTH & NOTIFICATIONS ====================
 
@@ -241,11 +295,13 @@ async function handleLogin(e) {
 }
 
 function showLoginView() {
+    closeMobileSidebar();
     document.getElementById('app-wrapper').style.display = 'none';
     document.getElementById('view-login').style.display = 'flex';
 }
 
 function logout() {
+    closeMobileSidebar();
     localStorage.removeItem('gtek_token');
     localStorage.removeItem('token');
     localStorage.setItem('gtek_logged_out', '1');
@@ -258,6 +314,8 @@ function logout() {
 // ==================== VIEW SWITCHER (WITH URL HASH ROUTING) ====================
 
 function switchView(viewName, updateHash = true) {
+    closeMobileSidebar();
+
     if (updateHash) {
         window.location.hash = viewName;
     }
@@ -320,7 +378,7 @@ async function loadDashboard() {
         const attBody = document.getElementById('dash-attendance-body');
         if (attBody) {
             if (attRates.length === 0) {
-                attBody.innerHTML = `<tr><td colspan="4" class="text-center py-4 text-muted">No attendance metrics yet. Refresh MVs to compute.</td></tr>`;
+                attBody.innerHTML = `<tr class="empty-row"><td colspan="4" class="text-center py-4 text-muted">No attendance metrics yet. Refresh MVs to compute.</td></tr>`;
             } else {
                 attBody.innerHTML = attRates.map(r => {
                     const c = courses.find(x => x.id === r.course_id);
@@ -328,10 +386,10 @@ async function loadDashboard() {
                     const badgeClass = r.attendance_rate >= 75 ? 'bg-success' : r.attendance_rate >= 50 ? 'bg-warning' : 'bg-danger';
                     return `
                         <tr>
-                            <td class="fw-semibold">${title}</td>
-                            <td>${r.total_sessions} sessions</td>
-                            <td>${r.present_count} present</td>
-                            <td><span class="badge ${badgeClass} rounded-pill">${r.attendance_rate.toFixed(1)}%</span></td>
+                            <td class="fw-semibold mobile-card-primary" data-label="Course">${escapeHtml(title)}</td>
+                            <td data-label="Sessions">${r.total_sessions} sessions</td>
+                            <td data-label="Present Total">${r.present_count} present</td>
+                            <td data-label="Attendance Rate"><span class="badge ${badgeClass} rounded-pill">${r.attendance_rate.toFixed(1)}%</span></td>
                         </tr>
                     `;
                 }).join('');
@@ -342,17 +400,17 @@ async function loadDashboard() {
         const grdBody = document.getElementById('dash-grades-body');
         if (grdBody) {
             if (gradeDist.length === 0) {
-                grdBody.innerHTML = `<tr><td colspan="4" class="text-center py-4 text-muted">No grade metrics yet. Refresh MVs to compute.</td></tr>`;
+                grdBody.innerHTML = `<tr class="empty-row"><td colspan="4" class="text-center py-4 text-muted">No grade metrics yet. Refresh MVs to compute.</td></tr>`;
             } else {
                 grdBody.innerHTML = gradeDist.map(g => {
                     const c = courses.find(x => x.id === g.course_id);
                     const title = c ? `${c.code} - ${c.title}` : `Course #${g.course_id}`;
                     return `
                         <tr>
-                            <td class="fw-semibold">${title}</td>
-                            <td class="fw-bold text-primary">${g.average_score.toFixed(1)} / 100</td>
-                            <td><span class="badge bg-success bg-opacity-10 text-success fw-bold">${g.max_score.toFixed(1)}</span></td>
-                            <td><span class="badge bg-danger bg-opacity-10 text-danger fw-bold">${g.min_score.toFixed(1)}</span></td>
+                            <td class="fw-semibold mobile-card-primary" data-label="Course">${escapeHtml(title)}</td>
+                            <td class="fw-bold text-primary" data-label="Class Average">${g.average_score.toFixed(1)} / 100</td>
+                            <td data-label="High Score"><span class="badge bg-success bg-opacity-10 text-success fw-bold">${g.max_score.toFixed(1)}</span></td>
+                            <td data-label="Low Score"><span class="badge bg-danger bg-opacity-10 text-danger fw-bold">${g.min_score.toFixed(1)}</span></td>
                         </tr>
                     `;
                 }).join('');
@@ -404,67 +462,76 @@ function renderCourses() {
     const colors = ['#2563eb', '#059669', '#d97706', '#7c3aed', '#db2777', '#0891b2'];
     const gridContainer = document.getElementById('courses-grid-container');
     if (gridContainer) {
-        gridContainer.innerHTML = filtered.map((c, idx) => {
-            const enrolledCount = allEnrollments.filter(e => e.course_id === c.id).length;
-            const color = colors[idx % colors.length];
-            return `
-                <div class="col-md-4">
-                    <div class="course-card">
-                        <div class="course-card-banner" style="background-color: ${color};">
-                            <div class="d-flex justify-content-between align-items-center">
-                                <span class="course-code">${c.code}</span>
-                                <div class="dropdown">
-                                    <button class="btn btn-sm btn-link text-white p-0" data-bs-toggle="dropdown"><i class="bi bi-three-dots-vertical fs-5"></i></button>
-                                    <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
-                                        <li><a class="dropdown-item" href="javascript:void(0)" onclick="openEditCourseModal(${c.id})"><i class="bi bi-pencil me-2"></i>Edit Course</a></li>
-                                        <li><hr class="dropdown-divider"></li>
-                                        <li><a class="dropdown-item text-danger" href="javascript:void(0)" onclick="confirmDeleteCourse(${c.id}, '${c.title}')"><i class="bi bi-trash me-2"></i>Delete Course</a></li>
-                                    </ul>
+        if (filtered.length === 0) {
+            gridContainer.innerHTML = `<div class="col-12"><div class="card border-0 shadow-sm rounded-3 p-4 text-center text-muted">No courses match your search.</div></div>`;
+        } else {
+            gridContainer.innerHTML = filtered.map((c, idx) => {
+                const enrolledCount = allEnrollments.filter(e => e.course_id === c.id).length;
+                const pct = c.capacity > 0 ? Math.round((enrolledCount / c.capacity) * 100) : 0;
+                const color = colors[idx % colors.length];
+                return `
+                    <div class="col-12 col-sm-6 col-xl-4">
+                        <div class="course-card">
+                            <div class="course-card-banner" style="background-color: ${color};">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="course-code">${escapeHtml(c.code)}</span>
+                                    <div class="dropdown">
+                                        <button type="button" class="btn btn-sm btn-link text-white p-1" data-bs-toggle="dropdown" aria-label="Course options"><i class="bi bi-three-dots-vertical fs-5"></i></button>
+                                        <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0">
+                                            <li><a class="dropdown-item" href="javascript:void(0)" onclick="openEditCourseModal(${c.id})"><i class="bi bi-pencil me-2"></i>Edit Course</a></li>
+                                            <li><hr class="dropdown-divider"></li>
+                                            <li><a class="dropdown-item text-danger" href="javascript:void(0)" onclick="confirmDeleteCourse(${c.id})"><i class="bi bi-trash me-2"></i>Delete Course</a></li>
+                                        </ul>
+                                    </div>
                                 </div>
+                                <h5 class="fw-bold mb-0 text-white text-truncate mt-3">${escapeHtml(c.title)}</h5>
                             </div>
-                            <h5 class="fw-bold mb-0 text-white text-truncate mt-3">${c.title}</h5>
-                        </div>
-                        <div class="course-card-body">
-                            <div>
-                                <div class="d-flex justify-content-between align-items-center small text-muted mb-2">
-                                    <span>Capacity: <b>${enrolledCount} / ${c.capacity}</b></span>
-                                    <span>${Math.round((enrolledCount / c.capacity) * 100)}%</span>
+                            <div class="course-card-body">
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-center small text-muted mb-2">
+                                        <span>Capacity: <b>${enrolledCount} / ${c.capacity}</b></span>
+                                        <span>${pct}%</span>
+                                    </div>
+                                    <div class="progress mb-3" style="height: 6px;">
+                                        <div class="progress-bar" style="width: ${Math.min(pct, 100)}%; background-color: ${color};"></div>
+                                    </div>
+                                    <div class="d-flex flex-wrap gap-1">
+                                        ${c.metadata_obj && c.metadata_obj.lab_required ? '<span class="badge bg-info bg-opacity-10 text-info">🔬 Lab Required</span>' : ''}
+                                        <span class="badge bg-light text-dark border">Teacher #${c.teacher_id}</span>
+                                    </div>
                                 </div>
-                                <div class="progress mb-3" style="height: 6px;">
-                                    <div class="progress-bar" style="width: ${Math.min((enrolledCount / c.capacity) * 100, 100)}%; background-color: ${color};"></div>
+                                <div class="d-flex justify-content-end gap-2 mt-4 pt-2 border-top">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="openEditCourseModal(${c.id})"><i class="bi bi-pencil me-1"></i>Edit</button>
+                                    <button type="button" class="btn btn-outline-danger btn-sm" onclick="confirmDeleteCourse(${c.id})" aria-label="Delete course"><i class="bi bi-trash"></i></button>
                                 </div>
-                                <div class="d-flex flex-wrap gap-1">
-                                    ${c.metadata_obj && c.metadata_obj.lab_required ? '<span class="badge bg-info bg-opacity-10 text-info">🔬 Lab Required</span>' : ''}
-                                    <span class="badge bg-light text-dark border">Teacher #${c.teacher_id}</span>
-                                </div>
-                            </div>
-                            <div class="d-flex justify-content-end gap-2 mt-4 pt-2 border-top">
-                                <button class="btn btn-outline-secondary btn-sm" onclick="openEditCourseModal(${c.id})"><i class="bi bi-pencil"></i> Edit</button>
-                                <button class="btn btn-outline-danger btn-sm" onclick="confirmDeleteCourse(${c.id}, '${c.title}')"><i class="bi bi-trash"></i></button>
                             </div>
                         </div>
                     </div>
-                </div>
-            `;
-        }).join('');
+                `;
+            }).join('');
+        }
     }
 
     // Render Table View
     const tableBody = document.getElementById('courses-table-body');
     if (tableBody) {
-        tableBody.innerHTML = filtered.map(c => `
-            <tr>
-                <td class="fw-bold">${c.code}</td>
-                <td>${c.title}</td>
-                <td>Teacher #${c.teacher_id}</td>
-                <td><span class="badge bg-secondary">${c.capacity} seats</span></td>
-                <td><code class="small">${JSON.stringify(c.metadata_obj || {})}</code></td>
-                <td class="text-end">
-                    <button class="btn btn-sm btn-outline-primary me-1" onclick="openEditCourseModal(${c.id})"><i class="bi bi-pencil"></i></button>
-                    <button class="btn btn-sm btn-outline-danger" onclick="confirmDeleteCourse(${c.id}, '${c.title}')"><i class="bi bi-trash"></i></button>
-                </td>
-            </tr>
-        `).join('');
+        if (filtered.length === 0) {
+            tableBody.innerHTML = `<tr class="empty-row"><td colspan="6" class="text-center py-4 text-muted">No courses match your search.</td></tr>`;
+        } else {
+            tableBody.innerHTML = filtered.map(c => `
+                <tr>
+                    <td class="fw-bold" data-label="Code">${escapeHtml(c.code)}</td>
+                    <td class="fw-semibold mobile-card-primary" data-label="Course Title">${escapeHtml(c.title)}</td>
+                    <td data-label="Teacher ID">Teacher #${c.teacher_id}</td>
+                    <td data-label="Capacity"><span class="badge bg-secondary">${c.capacity} seats</span></td>
+                    <td data-label="Metadata"><code class="small code-wrap">${escapeHtml(JSON.stringify(c.metadata_obj || {}))}</code></td>
+                    <td class="text-end mobile-card-actions" data-label="Actions">
+                        <button type="button" class="btn btn-sm btn-outline-primary me-md-1" onclick="openEditCourseModal(${c.id})"><i class="bi bi-pencil me-1 d-md-none"></i><i class="bi bi-pencil d-none d-md-inline"></i><span class="d-md-none">Edit</span></button>
+                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="confirmDeleteCourse(${c.id})" aria-label="Delete course"><i class="bi bi-trash me-1 d-md-none"></i><i class="bi bi-trash d-none d-md-inline"></i><span class="d-md-none">Delete</span></button>
+                    </td>
+                </tr>
+            `).join('');
+        }
     }
 }
 
@@ -520,11 +587,13 @@ async function submitEditCourse(e) {
 }
 
 function confirmDeleteCourse(id, title) {
-    document.getElementById('confirm-delete-msg').innerText = `Are you sure you want to permanently delete course "${title}"? This will drop all related enrollments and sessions!`;
+    const course = allCourses.find(c => c.id === id);
+    const courseTitle = title || (course ? course.title : `Course #${id}`);
+    document.getElementById('confirm-delete-msg').innerText = `Are you sure you want to permanently delete course "${courseTitle}"? This will drop all related enrollments and sessions!`;
     pendingDeleteAction = async () => {
         try {
             await apiRequest(`/courses/${id}`, 'DELETE');
-            showToast(`Course "${title}" deleted.`, 'success');
+            showToast(`Course "${courseTitle}" deleted.`, 'success');
             loadCourses();
         } catch (e) {}
     };
@@ -548,26 +617,31 @@ function renderStudents() {
 
     const tbody = document.getElementById('students-table-body');
     if (!tbody) return;
+    if (filtered.length === 0) {
+        tbody.innerHTML = `<tr class="empty-row"><td colspan="5" class="text-center py-4 text-muted">No students match your search.</td></tr>`;
+        return;
+    }
     tbody.innerHTML = filtered.map(s => {
         const email = s.user ? s.user.email : 'N/A';
         const role = s.user ? s.user.role : 'student';
+        const fullName = `${s.first_name} ${s.last_name}`;
         return `
             <tr>
-                <td>
-                    <div class="d-flex align-items-center gap-2">
-                        <div class="rounded-circle bg-secondary bg-opacity-10 text-secondary fw-bold d-flex align-items-center justify-content-center" style="width: 32px; height: 32px; font-size: 0.85rem;">
-                            ${s.first_name.charAt(0)}${s.last_name.charAt(0)}
+                <td class="mobile-card-primary" data-label="Student">
+                    <div class="d-flex align-items-center gap-2 min-w-0">
+                        <div class="rounded-circle bg-secondary bg-opacity-10 text-secondary fw-bold d-flex align-items-center justify-content-center flex-shrink-0" style="width: 32px; height: 32px; font-size: 0.85rem;">
+                            ${escapeHtml(s.first_name.charAt(0))}${escapeHtml(s.last_name.charAt(0))}
                         </div>
-                        <div class="fw-semibold">${s.first_name} ${s.last_name}</div>
+                        <div class="fw-semibold text-truncate">${escapeHtml(fullName)}</div>
                     </div>
                 </td>
-                <td><span class="badge bg-light text-dark border font-monospace">${s.student_id_number}</span></td>
-                <td><span class="text-muted small">${email}</span></td>
-                <td><span class="badge bg-primary bg-opacity-10 text-primary">${role}</span></td>
-                <td class="text-end">
-                    <button class="btn btn-sm btn-outline-info me-1" onclick="viewStudentTranscript(${s.id})" title="Official Transcript"><i class="bi bi-file-earmark-text"></i> Transcript</button>
-                    <button class="btn btn-sm btn-outline-primary me-1" onclick="openEditStudentModal(${s.id})"><i class="bi bi-pencil"></i></button>
-                    <button class="btn btn-sm btn-outline-danger" onclick="confirmDeleteStudent(${s.id}, '${s.first_name} ${s.last_name}')"><i class="bi bi-trash"></i></button>
+                <td data-label="Student Number"><span class="badge bg-light text-dark border font-monospace">${escapeHtml(s.student_id_number)}</span></td>
+                <td data-label="Account Email"><span class="text-muted small code-wrap">${escapeHtml(email)}</span></td>
+                <td data-label="Role"><span class="badge bg-primary bg-opacity-10 text-primary">${escapeHtml(role)}</span></td>
+                <td class="text-end mobile-card-actions" data-label="Actions">
+                    <button type="button" class="btn btn-sm btn-outline-info me-md-1" onclick="viewStudentTranscript(${s.id})" title="Official Transcript"><i class="bi bi-file-earmark-text me-1"></i>Transcript</button>
+                    <button type="button" class="btn btn-sm btn-outline-primary me-md-1" onclick="openEditStudentModal(${s.id})" aria-label="Edit student"><i class="bi bi-pencil"></i><span class="d-md-none ms-1">Edit</span></button>
+                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="confirmDeleteStudent(${s.id})" aria-label="Delete student"><i class="bi bi-trash"></i><span class="d-md-none ms-1">Delete</span></button>
                 </td>
             </tr>
         `;
@@ -625,11 +699,13 @@ async function submitEditStudent(e) {
 }
 
 function confirmDeleteStudent(id, name) {
-    document.getElementById('confirm-delete-msg').innerText = `Are you sure you want to permanently delete student ${name}? This will remove all grades and attendance records!`;
+    const student = allStudents.find(s => s.id === id);
+    const studentName = name || (student ? `${student.first_name} ${student.last_name}` : `Student #${id}`);
+    document.getElementById('confirm-delete-msg').innerText = `Are you sure you want to permanently delete student ${studentName}? This will remove all grades and attendance records!`;
     pendingDeleteAction = async () => {
         try {
             await apiRequest(`/students/${id}`, 'DELETE');
-            showToast(`Student ${name} deleted.`, 'success');
+            showToast(`Student ${studentName} deleted.`, 'success');
             loadStudents();
         } catch (e) {}
     };
@@ -650,8 +726,8 @@ async function viewStudentTranscript(studentId) {
 
         let html = `
             <div class="text-center mb-4 pb-3 border-bottom">
-                <h4 class="fw-bold mb-1">${student ? `${student.first_name} ${student.last_name}` : `Student #${studentId}`}</h4>
-                <div class="text-muted small mb-3">Student ID: <code>${student ? student.student_id_number : studentId}</code></div>
+                <h4 class="fw-bold mb-1">${student ? `${escapeHtml(student.first_name)} ${escapeHtml(student.last_name)}` : `Student #${studentId}`}</h4>
+                <div class="text-muted small mb-3">Student ID: <code>${student ? escapeHtml(student.student_id_number) : studentId}</code></div>
                 <div class="display-3 fw-bold ${gpaColor}">${data.gpa.toFixed(2)}</div>
                 <span class="badge bg-light text-secondary border text-uppercase">Cumulative GPA</span>
             </div>
@@ -667,12 +743,12 @@ async function viewStudentTranscript(studentId) {
                 const title = courseObj ? `${courseObj.code} - ${courseObj.title}` : `Course #${c.course_id}`;
                 const gradeBadge = c.letter_grade === 'A' ? 'bg-success' : c.letter_grade === 'B' ? 'bg-primary' : c.letter_grade === 'C' ? 'bg-warning' : 'bg-danger';
                 html += `
-                    <div class="list-group-item d-flex justify-content-between align-items-center py-3">
-                        <div>
-                            <div class="fw-semibold">${title}</div>
+                    <div class="list-group-item d-flex justify-content-between align-items-center gap-3 py-3">
+                        <div class="min-w-0">
+                            <div class="fw-semibold text-break">${escapeHtml(title)}</div>
                             <small class="text-muted">Weighted Final: ${c.final_score.toFixed(1)}%</small>
                         </div>
-                        <span class="badge ${gradeBadge} fs-6 px-3 py-2">${c.letter_grade}</span>
+                        <span class="badge ${gradeBadge} fs-6 px-3 py-2 flex-shrink-0">${escapeHtml(c.letter_grade)}</span>
                     </div>
                 `;
             });
@@ -705,15 +781,23 @@ async function loadEnrollments() {
 
     const tbody = document.getElementById('enrollments-table-body');
     if (!tbody) return;
+    if (allEnrollments.length === 0) {
+        tbody.innerHTML = `<tr class="empty-row"><td colspan="6" class="text-center py-4 text-muted">No enrollments found.</td></tr>`;
+        return;
+    }
     tbody.innerHTML = allEnrollments.map(e => `
         <tr>
-            <td class="text-muted">#${e.id}</td>
-            <td class="fw-semibold">${e.student_name || `Student #${e.student_id}`}</td>
-            <td><span class="badge bg-primary bg-opacity-10 text-primary">${e.course_code || 'CODE'}</span> ${e.course_title || `Course #${e.course_id}`}</td>
-            <td class="small text-muted">${new Date(e.enrolled_at).toLocaleDateString()}</td>
-            <td><span class="badge bg-success rounded-pill">${e.status}</span></td>
-            <td class="text-end">
-                <button class="btn btn-sm btn-outline-danger" onclick="confirmDeleteEnrollment(${e.id})" title="Drop Course"><i class="bi bi-x-circle me-1"></i> Drop</button>
+            <td class="text-muted" data-label="Enrollment ID">#${e.id}</td>
+            <td class="fw-semibold mobile-card-primary" data-label="Student Name">${escapeHtml(e.student_name || `Student #${e.student_id}`)}</td>
+            <td data-label="Course">
+                <div class="text-break">
+                    <span class="badge bg-primary bg-opacity-10 text-primary me-1">${escapeHtml(e.course_code || 'CODE')}</span>${escapeHtml(e.course_title || `Course #${e.course_id}`)}
+                </div>
+            </td>
+            <td class="small text-muted" data-label="Enrollment Date">${new Date(e.enrolled_at).toLocaleDateString()}</td>
+            <td data-label="Status"><span class="badge bg-success rounded-pill">${escapeHtml(e.status)}</span></td>
+            <td class="text-end mobile-card-actions" data-label="Actions">
+                <button type="button" class="btn btn-sm btn-outline-danger" onclick="confirmDeleteEnrollment(${e.id})" title="Drop Course"><i class="bi bi-x-circle me-1"></i>Drop</button>
             </td>
         </tr>
     `).join('');
@@ -724,10 +808,10 @@ async function openAddEnrollmentModal() {
     allCourses = await apiRequest('/courses/').catch(() => []);
 
     const stuSelect = document.getElementById('enroll-student-select');
-    stuSelect.innerHTML = allStudents.map(s => `<option value="${s.id}">${s.first_name} ${s.last_name} (${s.student_id_number})</option>`).join('');
+    stuSelect.innerHTML = allStudents.map(s => `<option value="${s.id}">${escapeHtml(s.first_name)} ${escapeHtml(s.last_name)} (${escapeHtml(s.student_id_number)})</option>`).join('');
 
     const crsSelect = document.getElementById('enroll-course-select');
-    crsSelect.innerHTML = allCourses.map(c => `<option value="${c.id}">${c.code} - ${c.title} (Cap: ${c.capacity})</option>`).join('');
+    crsSelect.innerHTML = allCourses.map(c => `<option value="${c.id}">${escapeHtml(c.code)} - ${escapeHtml(c.title)} (Cap: ${c.capacity})</option>`).join('');
 
     modals['add-enrollment'].show();
 }
@@ -783,37 +867,54 @@ async function loadAttendance() {
     allCourses = await apiRequest('/courses/').catch(() => []);
     const select = document.getElementById('att-select-course');
     if (select) {
-        select.innerHTML = `<option value="">-- Choose Course --</option>` + allCourses.map(c => `<option value="${c.id}">${c.code} - ${c.title}</option>`).join('');
+        select.innerHTML = `<option value="">-- Choose Course --</option>` + allCourses.map(c => `<option value="${c.id}">${escapeHtml(c.code)} - ${escapeHtml(c.title)}</option>`).join('');
     }
     const sessionSelect = document.getElementById('att-select-session');
     if (sessionSelect) sessionSelect.innerHTML = `<option value="">-- Choose Session --</option>`;
     const rosterBody = document.getElementById('att-roster-body');
-    if (rosterBody) rosterBody.innerHTML = `<tr><td colspan="4" class="text-center py-5 text-muted">Select a course and session to begin marking attendance.</td></tr>`;
+    if (rosterBody) rosterBody.innerHTML = `<tr class="empty-row"><td colspan="4" class="text-center py-5 text-muted">Select a course and session to begin marking attendance.</td></tr>`;
     const btnSave = document.getElementById('btn-save-attendance');
     if (btnSave) btnSave.disabled = true;
 }
 
 async function onAttendanceCourseChange() {
     const courseId = document.getElementById('att-select-course').value;
-    if (!courseId) return;
+    const sessionSelect = document.getElementById('att-select-session');
+    const rosterBody = document.getElementById('att-roster-body');
+    const btnSave = document.getElementById('btn-save-attendance');
+
+    if (!courseId) {
+        if (sessionSelect) sessionSelect.innerHTML = `<option value="">-- Choose Session --</option>`;
+        if (rosterBody) rosterBody.innerHTML = `<tr class="empty-row"><td colspan="4" class="text-center py-5 text-muted">Select a course and session to begin marking attendance.</td></tr>`;
+        if (btnSave) btnSave.disabled = true;
+        return;
+    }
 
     const sessions = await apiRequest(`/sessions/?course_id=${courseId}`).catch(() => []);
-    const sessionSelect = document.getElementById('att-select-session');
     if (sessionSelect) {
         if (sessions.length === 0) {
             sessionSelect.innerHTML = `<option value="">No sessions scheduled</option>`;
         } else {
             sessionSelect.innerHTML = `<option value="">-- Choose Session --</option>` + sessions.map(s => `
-                <option value="${s.id}">Session #${s.id} (${new Date(s.start_time).toLocaleDateString()} @ ${s.location || 'Campus'})</option>
+                <option value="${s.id}">Session #${s.id} (${new Date(s.start_time).toLocaleDateString()} @ ${escapeHtml(s.location || 'Campus')})</option>
             `).join('');
         }
     }
+    if (rosterBody) rosterBody.innerHTML = `<tr class="empty-row"><td colspan="4" class="text-center py-5 text-muted">Select a session above to mark attendance.</td></tr>`;
+    if (btnSave) btnSave.disabled = true;
 }
 
 async function onAttendanceSessionChange() {
     const sessionId = document.getElementById('att-select-session').value;
     const courseId = document.getElementById('att-select-course').value;
-    if (!sessionId || !courseId) return;
+    const tbody = document.getElementById('att-roster-body');
+    const btnSave = document.getElementById('btn-save-attendance');
+
+    if (!sessionId || !courseId) {
+        if (tbody) tbody.innerHTML = `<tr class="empty-row"><td colspan="4" class="text-center py-5 text-muted">Select a course and session to begin marking attendance.</td></tr>`;
+        if (btnSave) btnSave.disabled = true;
+        return;
+    }
 
     // Load enrolled students & existing attendance
     const [enrollments, existingAttendance] = await Promise.all([
@@ -824,10 +925,9 @@ async function onAttendanceSessionChange() {
     currentAttendanceDraft = {};
     existingAttendance.forEach(a => currentAttendanceDraft[a.student_id] = a.status);
 
-    const tbody = document.getElementById('att-roster-body');
     if (enrollments.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="4" class="text-center py-4 text-muted">No students currently enrolled in this course.</td></tr>`;
-        document.getElementById('btn-save-attendance').disabled = true;
+        tbody.innerHTML = `<tr class="empty-row"><td colspan="4" class="text-center py-4 text-muted">No students currently enrolled in this course.</td></tr>`;
+        if (btnSave) btnSave.disabled = true;
         return;
     }
 
@@ -837,10 +937,10 @@ async function onAttendanceSessionChange() {
 
         return `
             <tr id="att-row-${e.student_id}">
-                <td><span class="badge bg-light text-dark border">#${e.student_id}</span></td>
-                <td class="fw-semibold">${e.student_name}</td>
-                <td><span class="badge status-badge-${e.student_id} ${curStatus === 'Present' ? 'bg-success' : curStatus === 'Late' ? 'bg-warning' : 'bg-danger'}">${curStatus}</span></td>
-                <td class="text-center">
+                <td data-label="Student ID"><span class="badge bg-light text-dark border">#${e.student_id}</span></td>
+                <td class="fw-semibold mobile-card-primary" data-label="Student Name">${escapeHtml(e.student_name)}</td>
+                <td data-label="Current Status"><span class="badge status-badge-${e.student_id} ${curStatus === 'Present' ? 'bg-success' : curStatus === 'Late' ? 'bg-warning' : 'bg-danger'}">${curStatus}</span></td>
+                <td class="text-center mobile-card-stack" data-label="Mark Status">
                     <div class="btn-group att-btn-group" role="group">
                         <button type="button" class="btn btn-sm ${curStatus === 'Present' ? 'btn-success' : 'btn-outline-success'}" onclick="setAttendanceStatus(${e.student_id}, 'Present')">Present</button>
                         <button type="button" class="btn btn-sm ${curStatus === 'Late' ? 'btn-warning' : 'btn-outline-warning'}" onclick="setAttendanceStatus(${e.student_id}, 'Late')">Late</button>
@@ -851,7 +951,7 @@ async function onAttendanceSessionChange() {
         `;
     }).join('');
 
-    document.getElementById('btn-save-attendance').disabled = false;
+    if (btnSave) btnSave.disabled = false;
 }
 
 function setAttendanceStatus(studentId, status) {
@@ -890,7 +990,7 @@ async function saveBulkAttendance() {
 async function openAddSessionModal() {
     allCourses = await apiRequest('/courses/').catch(() => []);
     const crsSelect = document.getElementById('session-course-select');
-    crsSelect.innerHTML = allCourses.map(c => `<option value="${c.id}">${c.code} - ${c.title}</option>`).join('');
+    crsSelect.innerHTML = allCourses.map(c => `<option value="${c.id}">${escapeHtml(c.code)} - ${escapeHtml(c.title)}</option>`).join('');
 
     // Pre-fill current datetime
     const now = new Date();
@@ -924,13 +1024,20 @@ async function loadGradebook() {
     allCourses = await apiRequest('/courses/').catch(() => []);
     const select = document.getElementById('gb-select-course');
     if (select) {
-        select.innerHTML = `<option value="">-- Choose Course --</option>` + allCourses.map(c => `<option value="${c.id}">${c.code} - ${c.title}</option>`).join('');
+        select.innerHTML = `<option value="">-- Choose Course --</option>` + allCourses.map(c => `<option value="${c.id}">${escapeHtml(c.code)} - ${escapeHtml(c.title)}</option>`).join('');
     }
 }
 
 async function loadGradebookCourse() {
     const courseId = document.getElementById('gb-select-course').value;
-    if (!courseId) return;
+    const assessBody = document.getElementById('gb-assessments-body');
+    const gradesBody = document.getElementById('gb-grades-entry-body');
+
+    if (!courseId) {
+        if (assessBody) assessBody.innerHTML = `<tr class="empty-row"><td colspan="4" class="text-center py-4 text-muted">Select a course above to view assessments.</td></tr>`;
+        if (gradesBody) gradesBody.innerHTML = `<tr class="empty-row"><td colspan="5" class="text-center py-5 text-muted">Select a course to enter or edit grades.</td></tr>`;
+        return;
+    }
 
     const [assessments, enrollments] = await Promise.all([
         apiRequest(`/gradebook/assessments?course_id=${courseId}`).catch(() => []),
@@ -938,18 +1045,17 @@ async function loadGradebookCourse() {
     ]);
 
     // Render Assessments List
-    const assessBody = document.getElementById('gb-assessments-body');
     if (assessBody) {
         if (assessments.length === 0) {
-            assessBody.innerHTML = `<tr><td colspan="4" class="text-center py-4 text-muted">No assessments defined for this course yet. Click "New Assessment" above.</td></tr>`;
+            assessBody.innerHTML = `<tr class="empty-row"><td colspan="4" class="text-center py-4 text-muted">No assessments defined for this course yet. Click "New Assessment" above.</td></tr>`;
         } else {
             assessBody.innerHTML = assessments.map(a => `
                 <tr>
-                    <td class="fw-bold">${a.title}</td>
-                    <td><span class="badge bg-secondary">${a.max_score} pts</span></td>
-                    <td><span class="badge bg-light text-dark border">${a.weight}x</span></td>
-                    <td class="text-end">
-                        <button class="btn btn-sm btn-outline-danger" onclick="confirmDeleteAssessment(${a.id})" title="Delete Assessment"><i class="bi bi-trash"></i></button>
+                    <td class="fw-bold mobile-card-primary" data-label="Assessment">${escapeHtml(a.title)}</td>
+                    <td data-label="Max Score"><span class="badge bg-secondary">${a.max_score} pts</span></td>
+                    <td data-label="Weight"><span class="badge bg-light text-dark border">${a.weight}x</span></td>
+                    <td class="text-end mobile-card-actions" data-label="Actions">
+                        <button type="button" class="btn btn-sm btn-outline-danger" onclick="confirmDeleteAssessment(${a.id})" title="Delete Assessment" aria-label="Delete assessment"><i class="bi bi-trash"></i><span class="d-md-none ms-1">Delete</span></button>
                     </td>
                 </tr>
             `).join('');
@@ -957,10 +1063,9 @@ async function loadGradebookCourse() {
     }
 
     // Render Grade Entry Table
-    const gradesBody = document.getElementById('gb-grades-entry-body');
     if (gradesBody) {
         if (enrollments.length === 0 || assessments.length === 0) {
-            gradesBody.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-muted">Both enrolled students and assessments are needed to enter grades.</td></tr>`;
+            gradesBody.innerHTML = `<tr class="empty-row"><td colspan="5" class="text-center py-4 text-muted">Both enrolled students and assessments are needed to enter grades.</td></tr>`;
             return;
         }
 
@@ -974,19 +1079,19 @@ async function loadGradebookCourse() {
 
             return `
                 <tr>
-                    <td class="fw-semibold">${e.student_name}</td>
-                    <td><span class="badge bg-primary bg-opacity-10 text-primary">${activeAssessment.title}</span></td>
-                    <td>
+                    <td class="fw-semibold mobile-card-primary" data-label="Student">${escapeHtml(e.student_name)}</td>
+                    <td data-label="Assessment"><span class="badge bg-primary bg-opacity-10 text-primary">${escapeHtml(activeAssessment.title)}</span></td>
+                    <td class="mobile-card-stack" data-label="Score">
                         <div class="input-group input-group-sm">
-                            <input type="number" step="0.5" class="form-control fw-bold" id="score-input-${e.student_id}" value="${scoreVal}" max="${activeAssessment.max_score}">
+                            <input type="number" step="0.5" inputmode="decimal" class="form-control fw-bold" id="score-input-${e.student_id}" value="${escapeHtml(scoreVal)}" max="${activeAssessment.max_score}">
                             <span class="input-group-text">/${activeAssessment.max_score}</span>
                         </div>
                     </td>
-                    <td>
-                        <input type="text" class="form-control form-control-sm" id="feedback-input-${e.student_id}" value="${feedbackVal}" placeholder="Feedback...">
+                    <td class="mobile-card-stack" data-label="Feedback">
+                        <input type="text" class="form-control form-control-sm" id="feedback-input-${e.student_id}" value="${escapeHtml(feedbackVal)}" placeholder="Feedback...">
                     </td>
-                    <td class="text-end">
-                        <button class="btn btn-sm btn-primary" onclick="saveStudentGrade(${activeAssessment.id}, ${e.student_id})"><i class="bi bi-save me-1"></i> Save</button>
+                    <td class="text-end mobile-card-actions" data-label="Action">
+                        <button type="button" class="btn btn-sm btn-primary btn-full-mobile" onclick="saveStudentGrade(${activeAssessment.id}, ${e.student_id})"><i class="bi bi-save me-1"></i> Save</button>
                     </td>
                 </tr>
             `;
