@@ -2,6 +2,7 @@ const API_BASE = '/api/v1';
 
 let authToken = localStorage.getItem('gtek_token') || localStorage.getItem('token') || null;
 let currentUser = null;
+let reauthPromise = null;
 let allCourses = [];
 let allStudents = [];
 let allEnrollments = [];
@@ -39,16 +40,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Hash change routing
     window.addEventListener('hashchange', () => {
+        if (!authToken || !currentUser) return;
         const hash = window.location.hash.replace('#', '') || 'dashboard';
         switchView(hash, false);
     });
 
     // Ensure session is authenticated without user friction
-    await ensureAuthenticated();
+    const authenticated = await ensureAuthenticated();
 
     // Determine initial view from URL hash
-    const initialView = window.location.hash.replace('#', '') || 'dashboard';
-    switchView(initialView, false);
+    if (authenticated) {
+        const initialView = window.location.hash.replace('#', '') || 'dashboard';
+        switchView(initialView, false);
+    }
 });
 
 // ==================== AUTH & NOTIFICATIONS ====================
@@ -78,7 +82,15 @@ function showToast(message, type = 'success') {
     toastEl.addEventListener('hidden.bs.toast', () => toastEl.remove());
 }
 
-async function quickLogin(email = 'admin@gtek.edu', password = 'admin123', notify = true) {
+async function fetchCurrentUser(token) {
+    const res = await fetch(`${API_BASE}/users/me`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!res.ok) return null;
+    return await res.json().catch(() => null);
+}
+
+async function quickLogin(email = 'admin@gtek.edu', password = 'admin123', notify = true, showError = false) {
     const formData = new URLSearchParams();
     formData.append('username', email);
     formData.append('password', password);
@@ -90,13 +102,22 @@ async function quickLogin(email = 'admin@gtek.edu', password = 'admin123', notif
             body: formData
         });
 
-        if (!res.ok) throw new Error('Auto-login failed');
-        const data = await res.json();
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+            throw new Error((data && (data.detail || data.message)) || 'Invalid email or password');
+        }
+
+        const user = await fetchCurrentUser(data.access_token);
+        if (!user) {
+            throw new Error('Could not load user profile');
+        }
+
         authToken = data.access_token;
+        currentUser = user;
         localStorage.setItem('gtek_token', authToken);
         localStorage.setItem('token', authToken);
+        localStorage.removeItem('gtek_logged_out');
 
-        currentUser = await apiRequest('/users/me');
         updateUserUI();
 
         document.getElementById('view-login').style.display = 'none';
@@ -105,7 +126,8 @@ async function quickLogin(email = 'admin@gtek.edu', password = 'admin123', notif
         if (notify) showToast(`Signed in as ${email}`, 'success');
         return true;
     } catch (err) {
-        console.warn('Auto-login fallback failed:', err);
+        console.warn('Login failed:', err);
+        if (showError) showToast(err.message || 'Login failed', 'danger');
         return false;
     }
 }
@@ -113,21 +135,35 @@ async function quickLogin(email = 'admin@gtek.edu', password = 'admin123', notif
 async function ensureAuthenticated() {
     if (authToken) {
         try {
-            currentUser = await apiRequest('/users/me');
-            updateUserUI();
-            document.getElementById('view-login').style.display = 'none';
-            document.getElementById('app-wrapper').style.display = 'block';
-            return;
+            const user = await fetchCurrentUser(authToken);
+            if (user) {
+                currentUser = user;
+                updateUserUI();
+                document.getElementById('view-login').style.display = 'none';
+                document.getElementById('app-wrapper').style.display = 'block';
+                return true;
+            }
         } catch (e) {
-            console.warn('Existing token expired, re-authenticating seamlessly...');
+            console.warn('Token validation error:', e);
         }
+        localStorage.removeItem('gtek_token');
+        localStorage.removeItem('token');
+        authToken = null;
+        currentUser = null;
+    }
+
+    if (localStorage.getItem('gtek_logged_out')) {
+        showLoginView();
+        return false;
     }
 
     // Seamless auto-login as default Admin for local development/testing
-    const success = await quickLogin('admin@gtek.edu', 'admin123', false);
+    const success = await quickLogin('admin@gtek.edu', 'admin123', false, false);
     if (!success) {
         showLoginView();
+        return false;
     }
+    return true;
 }
 
 function updateUserUI() {
@@ -138,6 +174,16 @@ function updateUserUI() {
     if (emailEl) emailEl.innerText = currentUser.email;
     if (roleEl) roleEl.innerText = currentUser.role.toUpperCase();
     if (avatarEl) avatarEl.innerText = currentUser.email.charAt(0).toUpperCase();
+}
+
+async function attemptAutoReauth() {
+    if (localStorage.getItem('gtek_logged_out')) return false;
+    if (currentUser && currentUser.email !== 'admin@gtek.edu') return false;
+    if (!reauthPromise) {
+        reauthPromise = quickLogin('admin@gtek.edu', 'admin123', false, false)
+            .finally(() => { reauthPromise = null; });
+    }
+    return await reauthPromise;
 }
 
 async function apiRequest(endpoint, method = 'GET', body = null, isFormData = false) {
@@ -152,16 +198,24 @@ async function apiRequest(endpoint, method = 'GET', body = null, isFormData = fa
 
     try {
         let response = await fetch(`${API_BASE}${endpoint}`, options);
-        
+
         // Auto re-authenticate if token expired instead of throwing user back to login!
         if (response.status === 401 && endpoint !== '/auth/login') {
-            const reauthed = await quickLogin('admin@gtek.edu', 'admin123', false);
+            const reauthed = await attemptAutoReauth();
             if (reauthed) {
                 headers['Authorization'] = `Bearer ${authToken}`;
                 response = await fetch(`${API_BASE}${endpoint}`, options);
             } else {
+                const hadSession = Boolean(authToken || currentUser);
+                authToken = null;
+                currentUser = null;
+                localStorage.removeItem('gtek_token');
+                localStorage.removeItem('token');
                 showLoginView();
-                throw new Error('Session expired. Please log in.');
+                if (hadSession) {
+                    throw new Error('Session expired. Please log in.');
+                }
+                throw new Error('Authentication required');
             }
         }
 
@@ -180,8 +234,10 @@ async function handleLogin(e) {
     e.preventDefault();
     const email = document.getElementById('login-email').value;
     const password = document.getElementById('login-password').value;
-    await quickLogin(email, password, true);
-    switchView('dashboard');
+    const success = await quickLogin(email, password, true, true);
+    if (success) {
+        switchView('dashboard');
+    }
 }
 
 function showLoginView() {
@@ -192,6 +248,7 @@ function showLoginView() {
 function logout() {
     localStorage.removeItem('gtek_token');
     localStorage.removeItem('token');
+    localStorage.setItem('gtek_logged_out', '1');
     authToken = null;
     currentUser = null;
     showToast('Signed out', 'info');

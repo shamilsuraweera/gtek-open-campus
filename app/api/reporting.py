@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 from typing import List
 from app.api.deps import get_db, get_current_active_user
+from app.db.init_db import refresh_all_materialized_views
 from app.models.user import User
 from app.schemas.reporting import AttendanceRate, GradeDistribution
 from app.services.notifications import NotificationService
@@ -16,8 +17,7 @@ def refresh_materialized_views(background_tasks: BackgroundTasks, db: Session = 
         
     def run_refreshes():
         with db.bind.connect() as conn:
-            conn.execute(text("REFRESH MATERIALIZED VIEW attendance_rates_mv"))
-            conn.execute(text("REFRESH MATERIALIZED VIEW grade_distributions_mv"))
+            refresh_all_materialized_views(conn)
             conn.commit()
             
     background_tasks.add_task(run_refreshes)
